@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>World Builder - Star Map</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { background: #000; color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; }
+        canvas { display: block; }
+
+        /* HUD */
+        #hud { position: fixed; top: 20px; left: 20px; z-index: 10; }
+        #system-name {
+            font-size: 1.4rem; font-weight: 300; letter-spacing: 4px; text-transform: uppercase;
+            opacity: 0.7; background: none; border: none; border-bottom: 1px solid transparent;
+            color: #fff; outline: none; font-family: inherit; width: 340px;
+        }
+        #system-name:hover, #system-name:focus { border-bottom-color: rgba(255,255,255,0.2); }
+        #hud p { font-size: 0.78rem; opacity: 0.4; margin-top: 4px; pointer-events: none; }
+
+        /* Bottom bar */
+        #bottom-bar {
+            position: fixed; bottom: 20px; left: 20px; z-index: 10;
+            display: flex; gap: 14px; align-items: center;
+        }
+        #bottom-bar label { font-size: 0.72rem; opacity: 0.5; text-transform: uppercase; letter-spacing: 1px; }
+        #speed-slider { width: 90px; accent-color: #4a9eff; }
+        #speed-value { font-size: 0.72rem; opacity: 0.6; min-width: 28px; }
+
+        /* Toggle buttons bar */
+        #toggle-bar {
+            position: fixed; top: 20px; right: 220px; z-index: 10;
+            display: flex; gap: 6px;
+        }
+        .toggle-btn {
+            background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+            color: rgba(255,255,255,0.5); padding: 5px 12px; border-radius: 14px;
+            cursor: pointer; font-size: 0.7rem; letter-spacing: 0.5px; transition: all 0.2s;
+            font-family: inherit;
+        }
+        .toggle-btn:hover { background: rgba(255,255,255,0.1); color: #fff; }
+        .toggle-btn.active { background: rgba(74,158,255,0.15); border-color: rgba(74,158,255,0.3); color: #4a9eff; }
+
+        /* Sidebar */
+        #sidebar {
+            position: fixed; right: 0; top: 0; width: 52px; height: 100vh; z-index: 10;
+            display: flex; flex-direction: column; align-items: center;
+            padding-top: 12px; gap: 2px; transition: width 0.3s;
+        }
+        #sidebar.expanded { width: 210px; background: rgba(10,12,20,0.85); backdrop-filter: blur(10px); }
+        #sidebar-items {
+            flex: 1; overflow-y: auto; overflow-x: hidden; width: 100%;
+            display: flex; flex-direction: column; gap: 1px; padding: 0 4px;
+        }
+        #sidebar-items::-webkit-scrollbar { width: 3px; }
+        #sidebar-items::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+        .sb-item {
+            width: 100%; display: flex; align-items: center; gap: 8px;
+            padding: 5px 10px; cursor: pointer; border-radius: 5px; transition: background 0.2s;
+            border: none; background: none; color: #fff; font-family: inherit;
+            font-size: 0.72rem; letter-spacing: 0.5px; text-align: left;
+        }
+        .sb-item:hover { background: rgba(255,255,255,0.08); }
+        .sb-item .dot {
+            min-width: 10px; min-height: 10px; width: 10px; height: 10px;
+            border-radius: 50%; flex-shrink: 0;
+        }
+        .sb-item .sb-label { white-space: nowrap; overflow: hidden; opacity: 0; transition: opacity 0.2s; }
+        #sidebar.expanded .sb-label { opacity: 1; }
+        .sb-item.child-item { padding-left: 26px; }
+        .sb-item.grandchild-item { padding-left: 40px; }
+
+        .sb-galaxy-header {
+            width: 100%; padding: 6px 10px; font-size: 0.6rem; text-transform: uppercase;
+            letter-spacing: 2px; opacity: 0.3; border: none; background: none; color: #fff;
+            font-family: inherit; text-align: left; cursor: pointer; margin-top: 6px;
+            display: flex; align-items: center; gap: 6px;
+        }
+        .sb-galaxy-header:hover { opacity: 0.6; }
+        #sidebar.expanded .sb-galaxy-label { display: inline; }
+        .sb-galaxy-label { display: none; }
+        .sb-galaxy-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.3); flex-shrink: 0; }
+
+        .sb-divider { width: 80%; height: 1px; background: rgba(255,255,255,0.04); margin: 4px auto; }
+
+        /* Add buttons at bottom of sidebar */
+        #sidebar-actions {
+            display: flex; gap: 4px; padding: 8px 4px; flex-shrink: 0;
+        }
+        .add-btn {
+            flex: 1; height: 32px; border-radius: 16px;
+            border: 1px dashed rgba(255,255,255,0.15); background: rgba(255,255,255,0.03);
+            color: rgba(255,255,255,0.35); font-size: 0.65rem; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 4px;
+            transition: all 0.2s; font-family: inherit;
+        }
+        .add-btn:hover { background: rgba(255,255,255,0.08); color: #fff; border-color: rgba(255,255,255,0.3); }
+        .add-btn-label { display: none; }
+        #sidebar.expanded .add-btn-label { display: inline; }
+
+        /* Detail panel */
+        #detail-panel {
+            position: fixed; top: 0; left: 0; width: 440px; height: 100vh;
+            background: rgba(10,12,20,0.95); border-right: 1px solid rgba(255,255,255,0.08);
+            z-index: 100; transform: translateX(-100%);
+            transition: transform 0.4s cubic-bezier(0.4,0,0.2,1);
+            overflow-y: auto; backdrop-filter: blur(20px);
+        }
+        #detail-panel.open { transform: translateX(0); }
+        #detail-panel::-webkit-scrollbar { width: 4px; }
+        #detail-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.1); border-radius: 2px; }
+
+        .panel-header {
+            padding: 22px 18px 14px; border-bottom: 1px solid rgba(255,255,255,0.06);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .panel-header h2 {
+            font-size: 1.2rem; font-weight: 300; letter-spacing: 3px;
+            display: flex; align-items: center; gap: 10px;
+        }
+        .panel-header .planet-icon { width: 18px; height: 18px; border-radius: 50%; }
+        .header-actions { display: flex; gap: 5px; }
+        .icon-btn {
+            background: none; border: 1px solid rgba(255,255,255,0.1); color: #fff;
+            width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+            font-size: 0.8rem; display: flex; align-items: center; justify-content: center; transition: all 0.2s;
+        }
+        .icon-btn:hover { background: rgba(255,255,255,0.08); }
+        .icon-btn.danger:hover { background: rgba(255,60,60,0.15); border-color: rgba(255,60,60,0.3); color: #ff4444; }
+
+        .panel-content { padding: 18px; }
+        .section { margin-bottom: 18px; }
+        .section-title { font-size: 0.62rem; text-transform: uppercase; letter-spacing: 2px; opacity: 0.35; margin-bottom: 7px; }
+
+        .field-row { display: flex; gap: 7px; margin-bottom: 7px; }
+        .field { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+        .field label { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.3; }
+        .field input[type="text"], .field input[type="number"], .field select {
+            width: 100%; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 5px; color: #fff; padding: 7px 9px; font-family: inherit; font-size: 0.8rem; outline: none;
+        }
+        .field input:focus, .field select:focus { border-color: rgba(255,255,255,0.25); }
+        .field select { cursor: pointer; }
+        .field select option { background: #1a1c28; color: #fff; }
+        .field input[type="color"] {
+            width: 100%; height: 34px; border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 5px; background: rgba(255,255,255,0.04); cursor: pointer; padding: 2px;
+        }
+        .field input[type="range"] { width: 100%; accent-color: #4a9eff; }
+        .range-value { font-size: 0.72rem; opacity: 0.5; text-align: right; }
+        .checkbox-row { display: flex; align-items: center; gap: 8px; margin-bottom: 7px; }
+        .checkbox-row input[type="checkbox"] { accent-color: #4a9eff; }
+        .checkbox-row label { font-size: 0.78rem; opacity: 0.6; }
+
+        .section textarea {
+            width: 100%; min-height: 70px; background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08); border-radius: 7px; color: #fff;
+            padding: 9px; font-family: inherit; font-size: 0.8rem; resize: vertical; outline: none; line-height: 1.6;
+        }
+        .section textarea:focus { border-color: rgba(255,255,255,0.25); }
+
+        .stats-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .stat-card {
+            background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 7px; padding: 9px;
+        }
+        .stat-card .stat-label { font-size: 0.58rem; text-transform: uppercase; letter-spacing: 1px; opacity: 0.3; }
+        .stat-card input {
+            width: 100%; background: transparent; border: none;
+            border-bottom: 1px solid rgba(255,255,255,0.08); color: #fff;
+            font-size: 0.82rem; font-family: inherit; padding: 3px 0; margin-top: 2px; outline: none;
+        }
+        .stat-card input:focus { border-bottom-color: rgba(255,255,255,0.3); }
+
+        .media-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+        .media-item {
+            position: relative; border-radius: 7px; overflow: hidden;
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.06); aspect-ratio: 16/10;
+        }
+        .media-item img, .media-item video, .media-item iframe { width: 100%; height: 100%; object-fit: cover; }
+        .media-item .remove-media {
+            position: absolute; top: 3px; right: 3px; background: rgba(0,0,0,0.7);
+            border: none; color: #ff4444; width: 18px; height: 18px; border-radius: 50%;
+            cursor: pointer; font-size: 0.6rem; display: flex; align-items: center; justify-content: center;
+        }
+        .add-media-btn {
+            width: 100%; padding: 9px; background: rgba(255,255,255,0.04);
+            border: 1px dashed rgba(255,255,255,0.1); border-radius: 7px;
+            color: rgba(255,255,255,0.3); cursor: pointer; font-size: 0.75rem; transition: all 0.2s; margin-top: 5px;
+        }
+        .add-media-btn:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.6); }
+        .url-input-row { display: flex; gap: 5px; margin-top: 5px; }
+        .url-input-row input {
+            flex: 1; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 5px; color: #fff; padding: 6px 9px; font-size: 0.75rem; outline: none;
+        }
+        .url-input-row button {
+            background: rgba(74,158,255,0.15); border: 1px solid rgba(74,158,255,0.2);
+            color: #4a9eff; padding: 6px 11px; border-radius: 5px; cursor: pointer; font-size: 0.7rem;
+        }
+        input[type="file"] { display: none; }
+
+        /* Modal */
+        .modal-overlay {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.6); z-index: 500;
+            display: flex; align-items: center; justify-content: center;
+            opacity: 0; pointer-events: none; transition: opacity 0.2s;
+        }
+        .modal-overlay.open { opacity: 1; pointer-events: all; }
+        .modal {
+            background: #14161f; border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 12px; padding: 24px; width: 380px; max-width: 90vw;
+        }
+        .modal h3 { font-weight: 300; letter-spacing: 2px; margin-bottom: 16px; font-size: 1.05rem; }
+        .modal .field { margin-bottom: 10px; }
+        .modal-actions { display: flex; gap: 7px; justify-content: flex-end; margin-top: 16px; }
+        .btn {
+            padding: 7px 18px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.1);
+            background: rgba(255,255,255,0.05); color: #fff; cursor: pointer;
+            font-family: inherit; font-size: 0.78rem; transition: all 0.2s;
+        }
+        .btn:hover { background: rgba(255,255,255,0.1); }
+        .btn.primary { background: rgba(74,158,255,0.2); border-color: rgba(74,158,255,0.3); color: #4a9eff; }
+        .btn.primary:hover { background: rgba(74,158,255,0.35); }
+
+        .save-indicator {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: rgba(74,158,255,0.2); border: 1px solid rgba(74,158,255,0.3);
+            color: #4a9eff; padding: 5px 16px; border-radius: 20px;
+            font-size: 0.7rem; letter-spacing: 1px; opacity: 0; transition: opacity 0.3s; z-index: 200;
+        }
+        .save-indicator.show { opacity: 1; }
+
+        #tooltip {
+            position: fixed; background: rgba(20,22,30,0.9); border: 1px solid rgba(255,255,255,0.1);
+            padding: 4px 9px; border-radius: 5px; font-size: 0.7rem;
+            pointer-events: none; opacity: 0; transition: opacity 0.15s; z-index: 50;
+        }
+
+        #bottom-right {
+            position: fixed; bottom: 20px; right: 20px; z-index: 10; display: flex; gap: 5px;
+        }
+        .small-btn {
+            background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+            color: rgba(255,255,255,0.4); padding: 4px 11px; border-radius: 12px;
+            cursor: pointer; font-size: 0.65rem; letter-spacing: 0.5px; transition: all 0.2s;
+        }
+        .small-btn:hover { background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.7); }
+
+        /* Labels */
+        .body-label {
+            position: absolute; pointer-events: none; font-size: 0.65rem;
+            color: rgba(255,255,255,0.6); letter-spacing: 1px;
+            text-shadow: 0 0 6px rgba(0,0,0,0.9), 0 0 12px rgba(0,0,0,0.7);
+            white-space: nowrap; transform: translate(-50%, -100%);
+            padding-bottom: 4px; z-index: 5;
+        }
+        .body-label.galaxy-label {
+            font-size: 0.8rem; color: rgba(255,255,255,0.35);
+            letter-spacing: 3px; text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <div id="canvas-container" style="width:100vw;height:100vh;position:relative;"></div>
+
+    <div id="hud">
+        <input type="text" id="system-name" value="My Universe" spellcheck="false">
+        <p>Click to edit &bull; Scroll to zoom &bull; Drag to rotate</p>
+    </div>
+
+    <div id="toggle-bar">
+        <button class="toggle-btn active" id="toggle-labels">Labels</button>
+        <button class="toggle-btn active" id="toggle-orbits">Orbits</button>
+    </div>
+
+    <div id="bottom-bar">
+        <label>Speed</label>
+        <input type="range" id="speed-slider" min="0" max="5" step="0.1" value="1">
+        <span id="speed-value">1x</span>
+    </div>
+
+    <div id="sidebar">
+        <div id="sidebar-items"></div>
+        <div id="sidebar-actions">
+            <button class="add-btn" id="add-galaxy-btn">+<span class="add-btn-label">Galaxy</span></button>
+            <button class="add-btn" id="add-body-btn">+<span class="add-btn-label">Body</span></button>
+        </div>
+    </div>
+
+    <div id="detail-panel">
+        <div class="panel-header">
+            <h2><span class="planet-icon" id="panel-icon"></span><span id="panel-title"></span></h2>
+            <div class="header-actions">
+                <button class="icon-btn danger" id="delete-body-btn" title="Delete">&#128465;</button>
+                <button class="icon-btn" id="close-panel">&times;</button>
+            </div>
+        </div>
+        <div class="panel-content" id="panel-content"></div>
+    </div>
+
+    <!-- Add Body Modal -->
+    <div class="modal-overlay" id="add-modal">
+        <div class="modal">
+            <h3>Add Celestial Body</h3>
+            <div class="field"><label>Name</label><input type="text" id="new-name" placeholder="e.g. Arathis Prime"></div>
+            <div class="field"><label>Type</label>
+                <select id="new-type">
+                    <option value="star">Star</option>
+                    <option value="planet" selected>Planet</option>
+                    <option value="moon">Moon</option>
+                    <option value="dwarf-planet">Dwarf Planet</option>
+                    <option value="asteroid">Asteroid</option>
+                    <option value="comet">Comet</option>
+                    <option value="black-hole">Black Hole</option>
+                    <option value="station">Space Station</option>
+                    <option value="other">Other</option>
+                </select>
+            </div>
+            <div class="field"><label>Galaxy</label><select id="new-galaxy"></select></div>
+            <div class="field" id="new-parent-field" style="display:none"><label>Orbits around</label><select id="new-parent"></select></div>
+            <div class="field"><label>Color</label><input type="color" id="new-color" value="#6688cc"></div>
+            <div class="modal-actions">
+                <button class="btn" id="cancel-add">Cancel</button>
+                <button class="btn primary" id="confirm-add">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add Galaxy Modal -->
+    <div class="modal-overlay" id="add-galaxy-modal">
+        <div class="modal">
+            <h3>Add Galaxy</h3>
+            <div class="field"><label>Name</label><input type="text" id="galaxy-name" placeholder="e.g. Andromeda Reach"></div>
+            <div class="field-row">
+                <div class="field"><label>X Position</label><input type="number" id="galaxy-x" value="0" step="10"></div>
+                <div class="field"><label>Y Position</label><input type="number" id="galaxy-y" value="0" step="10"></div>
+                <div class="field"><label>Z Position</label><input type="number" id="galaxy-z" value="0" step="10"></div>
+            </div>
+            <div class="modal-actions">
+                <button class="btn" id="cancel-galaxy">Cancel</button>
+                <button class="btn primary" id="confirm-galaxy">Create</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tooltip"></div>
+    <div class="save-indicator" id="save-indicator">Saved</div>
+
+    <div id="bottom-right">
+        <button class="small-btn" id="export-btn">Export</button>
+        <button class="small-btn" id="import-btn">Import</button>
+        <input type="file" id="import-file" accept=".json" style="display:none">
+    </div>
+
+    <!-- Labels container -->
+    <div id="labels-container" style="position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:5;"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script>
+    (function() {
+
+        // =================== DATA ===================
+        const DEFAULT_GALAXIES = [
+            { id: 'galaxy-1', name: 'Main Galaxy', x: 0, y: 0, z: 0 }
+        ];
+        const DEFAULT_BODIES = [
+            { id: 'star-1', name: 'Star', type: 'star', color: '#FDB813', radius: 4, orbit: 0, speed: 0, ring: false, parent: null, galaxy: 'galaxy-1' }
+        ];
+
+        // =================== PERSISTENCE ===================
+        const STORAGE_KEY = 'fantasy-star-map';
+
+        function loadState() {
+            try { const r = localStorage.getItem(STORAGE_KEY); if (r) return JSON.parse(r); } catch {} return null;
+        }
+
+        function saveState() {
+            const state = { systemName: document.getElementById('system-name').value, galaxies, bodies, bodyData };
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            const el = document.getElementById('save-indicator');
+            el.classList.add('show');
+            setTimeout(() => el.classList.remove('show'), 900);
+        }
+
+        let saved = loadState();
+        let galaxies = saved?.galaxies || JSON.parse(JSON.stringify(DEFAULT_GALAXIES));
+        let bodies = saved?.bodies || JSON.parse(JSON.stringify(DEFAULT_BODIES));
+        let bodyData = saved?.bodyData || {};
+
+        if (saved?.systemName) document.getElementById('system-name').value = saved.systemName;
+        document.getElementById('system-name').addEventListener('input', saveState);
+
+        // =================== HELPERS ===================
+        let idCounter = Date.now();
+        function newId(prefix) { return (prefix || 'id') + '-' + (idCounter++); }
+
+        function getNextOrbit(parentId, galaxyId) {
+            const siblings = bodies.filter(b => (b.parent || null) === (parentId || null) && b.galaxy === galaxyId && b.orbit > 0);
+            if (!siblings.length) return parentId ? 2.5 : 10;
+            return Math.max(...siblings.map(b => b.orbit)) + (parentId ? 1.5 : 8);
+        }
+
+        function getTypeDefaults(type) {
+            switch(type) {
+                case 'star':         return { radius: 4,    speed: 0,   orbit: 0 };
+                case 'planet':       return { radius: 1.2,  speed: 0.5, orbit: null };
+                case 'moon':         return { radius: 0.3,  speed: 5.0, orbit: null };
+                case 'dwarf-planet': return { radius: 0.4,  speed: 0.3, orbit: null };
+                case 'asteroid':     return { radius: 0.15, speed: 0.8, orbit: null };
+                case 'comet':        return { radius: 0.2,  speed: 1.5, orbit: null };
+                case 'black-hole':   return { radius: 3,    speed: 0,   orbit: 0 };
+                case 'station':      return { radius: 0.2,  speed: 3.0, orbit: null };
+                default:             return { radius: 0.8,  speed: 0.5, orbit: null };
+            }
+        }
+
+        // =================== THREE.JS ===================
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.1, 5000);
+        camera.position.set(20, 30, 50);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(innerWidth, innerHeight);
+        renderer.setPixelRatio(devicePixelRatio);
+        container.appendChild(renderer.domElement);
+
+        const ctrl = new THREE.OrbitControls(camera, renderer.domElement);
+        ctrl.enableDamping = true;
+        ctrl.dampingFactor = 0.05;
+        ctrl.minDistance = 3;
+        ctrl.maxDistance = 1500;
+
+        scene.add(new THREE.AmbientLight(0x333344, 0.5));
+
+        // Stars background
+        const bgGeom = new THREE.BufferGeometry();
+        const bgV = [];
+        for (let i = 0; i < 8000; i++) bgV.push((Math.random()-0.5)*2000, (Math.random()-0.5)*2000, (Math.random()-0.5)*2000);
+        bgGeom.setAttribute('position', new THREE.Float32BufferAttribute(bgV, 3));
+        scene.add(new THREE.Points(bgGeom, new THREE.PointsMaterial({ color: 0xffffff, size: 0.4, sizeAttenuation: true })));
+
+        // =================== SCENE OBJECTS ===================
+        let galaxyGroups = {};
+        let meshes = {};
+        let orbitGroups = {};
+        let orbitLines = [];
+        let allExtras = []; // glows, lights, rings, accretion disks
+        let showLabels = true;
+        let showOrbits = true;
+
+        function clearScene() {
+            Object.values(galaxyGroups).forEach(g => scene.remove(g));
+            orbitLines.forEach(m => { if (m.parent) m.parent.remove(m); });
+            allExtras.forEach(m => { if (m.parent) m.parent.remove(m); });
+            galaxyGroups = {};
+            meshes = {};
+            orbitGroups = {};
+            orbitLines = [];
+            allExtras = [];
+        }
+
+        function buildScene() {
+            clearScene();
+
+            // Create galaxy groups
+            galaxies.forEach(g => {
+                const group = new THREE.Group();
+                group.position.set(g.x || 0, g.y || 0, g.z || 0);
+                group.userData = { galaxyId: g.id, name: g.name };
+                scene.add(group);
+                galaxyGroups[g.id] = group;
+            });
+
+            // Sort bodies: stars/black-holes first, then planets, then moons
+            const sorted = [...bodies].sort((a, b) => {
+                const pri = { 'star': 0, 'black-hole': 0 };
+                const pa = pri[a.type] ?? (a.parent ? 2 : 1);
+                const pb = pri[b.type] ?? (b.parent ? 2 : 1);
+                return pa - pb;
+            });
+
+            sorted.forEach(body => {
+                const galaxyGroup = galaxyGroups[body.galaxy] || scene;
+                const isStar = body.type === 'star';
+                const isBH = body.type === 'black-hole';
+
+                let mesh;
+
+                if (isBH) {
+                    // Black hole: dark sphere + accretion disk
+                    const geom = new THREE.SphereGeometry(body.radius, 32, 32);
+                    const mat = new THREE.MeshBasicMaterial({ color: '#000000' });
+                    mesh = new THREE.Mesh(geom, mat);
+
+                    // Event horizon glow
+                    const glowGeom = new THREE.SphereGeometry(body.radius * 1.05, 32, 32);
+                    const glowMat = new THREE.MeshBasicMaterial({ color: '#220033', transparent: true, opacity: 0.6 });
+                    const glow = new THREE.Mesh(glowGeom, glowMat);
+                    mesh.add(glow);
+                    allExtras.push(glow);
+
+                    // Accretion disk
+                    const diskGeom = new THREE.RingGeometry(body.radius * 1.3, body.radius * 3.0, 64);
+                    const diskMat = new THREE.MeshBasicMaterial({
+                        color: '#ff6600', side: THREE.DoubleSide, transparent: true, opacity: 0.5
+                    });
+                    const disk = new THREE.Mesh(diskGeom, diskMat);
+                    disk.rotation.x = Math.PI / 2.2;
+                    mesh.add(disk);
+                    allExtras.push(disk);
+
+                    // Inner bright disk
+                    const diskGeom2 = new THREE.RingGeometry(body.radius * 1.1, body.radius * 1.6, 64);
+                    const diskMat2 = new THREE.MeshBasicMaterial({
+                        color: '#ffcc44', side: THREE.DoubleSide, transparent: true, opacity: 0.7
+                    });
+                    const disk2 = new THREE.Mesh(diskGeom2, diskMat2);
+                    disk2.rotation.x = Math.PI / 2.2;
+                    mesh.add(disk2);
+                    allExtras.push(disk2);
+
+                } else {
+                    const geom = new THREE.SphereGeometry(body.radius, 32, 32);
+                    const mat = new THREE.MeshStandardMaterial({
+                        color: body.color,
+                        roughness: isStar ? 0.2 : 0.7,
+                        metalness: 0.1,
+                        emissive: isStar ? body.color : '#000000',
+                        emissiveIntensity: isStar ? 0.8 : 0,
+                    });
+                    mesh = new THREE.Mesh(geom, mat);
+                }
+
+                mesh.userData = { id: body.id, name: body.name };
+
+                if (body.parent && meshes[body.parent]) {
+                    const parentMesh = meshes[body.parent];
+                    const group = new THREE.Group();
+                    parentMesh.add(group);
+                    group.add(mesh);
+                    mesh.position.x = body.orbit || 2.5;
+                    orbitGroups[body.id] = group;
+                } else if (body.orbit > 0) {
+                    const group = new THREE.Group();
+                    galaxyGroup.add(group);
+                    group.add(mesh);
+                    mesh.position.x = body.orbit;
+                    orbitGroups[body.id] = group;
+
+                    // Orbit line
+                    const oGeom = new THREE.RingGeometry(body.orbit - 0.02, body.orbit + 0.02, 128);
+                    const oMat = new THREE.MeshBasicMaterial({ color: 0xffffff, opacity: 0.06, transparent: true, side: THREE.DoubleSide });
+                    const oMesh = new THREE.Mesh(oGeom, oMat);
+                    oMesh.rotation.x = -Math.PI / 2;
+                    oMesh.visible = showOrbits;
+                    galaxyGroup.add(oMesh);
+                    orbitLines.push(oMesh);
+                } else {
+                    galaxyGroup.add(mesh);
+                }
+
+                // Star extras
+                if (isStar) {
+                    const glowGeom = new THREE.SphereGeometry(body.radius * 1.3, 32, 32);
+                    const glowMat = new THREE.MeshBasicMaterial({ color: body.color, transparent: true, opacity: 0.15 });
+                    const glow = new THREE.Mesh(glowGeom, glowMat);
+                    mesh.add(glow);
+                    allExtras.push(glow);
+
+                    const light = new THREE.PointLight(body.color, 2, 300);
+                    mesh.add(light);
+                    allExtras.push(light);
+                }
+
+                // Rings
+                if (body.ring) {
+                    const rGeom = new THREE.RingGeometry(body.radius * 1.4, body.radius * 2.2, 64);
+                    const rMat = new THREE.MeshBasicMaterial({ color: body.color, side: THREE.DoubleSide, transparent: true, opacity: 0.4 });
+                    const rMesh = new THREE.Mesh(rGeom, rMat);
+                    rMesh.rotation.x = Math.PI / 2.5;
+                    mesh.add(rMesh);
+                    allExtras.push(rMesh);
+                }
+
+                meshes[body.id] = mesh;
+            });
+
+            buildSidebar();
+        }
+
+        // =================== LABELS ===================
+        const labelsContainer = document.getElementById('labels-container');
+
+        function updateLabels() {
+            labelsContainer.innerHTML = '';
+            if (!showLabels) return;
+
+            const tempV = new THREE.Vector3();
+
+            // Body labels
+            bodies.forEach(body => {
+                const mesh = meshes[body.id];
+                if (!mesh) return;
+
+                mesh.getWorldPosition(tempV);
+                tempV.y += body.radius + 0.8;
+                tempV.project(camera);
+
+                if (tempV.z > 1) return; // behind camera
+
+                const x = (tempV.x * 0.5 + 0.5) * innerWidth;
+                const y = (-tempV.y * 0.5 + 0.5) * innerHeight;
+
+                const label = document.createElement('div');
+                label.className = 'body-label';
+                label.textContent = body.name;
+                label.style.left = x + 'px';
+                label.style.top = y + 'px';
+                labelsContainer.appendChild(label);
+            });
+
+            // Galaxy labels
+            galaxies.forEach(g => {
+                const group = galaxyGroups[g.id];
+                if (!group) return;
+
+                tempV.set(g.x || 0, (g.y || 0) + 12, g.z || 0);
+                tempV.project(camera);
+
+                if (tempV.z > 1) return;
+
+                const x = (tempV.x * 0.5 + 0.5) * innerWidth;
+                const y = (-tempV.y * 0.5 + 0.5) * innerHeight;
+
+                const label = document.createElement('div');
+                label.className = 'body-label galaxy-label';
+                label.textContent = g.name;
+                label.style.left = x + 'px';
+                label.style.top = y + 'px';
+                labelsContainer.appendChild(label);
+            });
+        }
+
+        // =================== SIDEBAR ===================
+        function buildSidebar() {
+            const el = document.getElementById('sidebar-items');
+            el.innerHTML = '';
+
+            galaxies.forEach(g => {
+                // Galaxy header
+                const gh = document.createElement('button');
+                gh.className = 'sb-galaxy-header';
+                gh.innerHTML = `<span class="sb-galaxy-dot"></span><span class="sb-galaxy-label">${g.name}</span>`;
+                gh.onclick = () => openGalaxyPanel(g.id);
+                el.appendChild(gh);
+
+                // Bodies in this galaxy (top-level)
+                const topLevel = bodies.filter(b => b.galaxy === g.id && !b.parent);
+                topLevel.forEach(body => {
+                    const btn = document.createElement('button');
+                    btn.className = 'sb-item';
+                    const dotStyle = body.type === 'black-hole'
+                        ? 'background:radial-gradient(circle,#000 50%,#ff6600 100%)'
+                        : `background:${body.color}`;
+                    btn.innerHTML = `<span class="dot" style="${dotStyle}"></span><span class="sb-label">${body.name}</span>`;
+                    btn.onclick = () => openPanel(body.id);
+                    el.appendChild(btn);
+
+                    // Children
+                    bodies.filter(b => b.parent === body.id).forEach(child => {
+                        const cbtn = document.createElement('button');
+                        cbtn.className = 'sb-item child-item';
+                        cbtn.innerHTML = `<span class="dot" style="background:${child.color};width:7px;height:7px;min-width:7px;min-height:7px"></span><span class="sb-label">${child.name}</span>`;
+                        cbtn.onclick = () => openPanel(child.id);
+                        el.appendChild(cbtn);
+                    });
+                });
+            });
+        }
+
+        const sidebar = document.getElementById('sidebar');
+        sidebar.addEventListener('mouseenter', () => sidebar.classList.add('expanded'));
+        sidebar.addEventListener('mouseleave', () => sidebar.classList.remove('expanded'));
+
+        // =================== TOGGLE BUTTONS ===================
+        const toggleLabelsBtn = document.getElementById('toggle-labels');
+        const toggleOrbitsBtn = document.getElementById('toggle-orbits');
+
+        toggleLabelsBtn.onclick = () => {
+            showLabels = !showLabels;
+            toggleLabelsBtn.classList.toggle('active', showLabels);
+            if (!showLabels) labelsContainer.innerHTML = '';
+        };
+
+        toggleOrbitsBtn.onclick = () => {
+            showOrbits = !showOrbits;
+            toggleOrbitsBtn.classList.toggle('active', showOrbits);
+            orbitLines.forEach(m => m.visible = showOrbits);
+        };
+
+        // =================== ADD GALAXY MODAL ===================
+        const addGalaxyModal = document.getElementById('add-galaxy-modal');
+
+        document.getElementById('add-galaxy-btn').onclick = () => {
+            document.getElementById('galaxy-name').value = '';
+            document.getElementById('galaxy-x').value = galaxies.length * 150;
+            document.getElementById('galaxy-y').value = 0;
+            document.getElementById('galaxy-z').value = 0;
+            addGalaxyModal.classList.add('open');
+            document.getElementById('galaxy-name').focus();
+        };
+
+        document.getElementById('cancel-galaxy').onclick = () => addGalaxyModal.classList.remove('open');
+        addGalaxyModal.addEventListener('click', e => { if (e.target === addGalaxyModal) addGalaxyModal.classList.remove('open'); });
+
+        document.getElementById('confirm-galaxy').onclick = () => {
+            const name = document.getElementById('galaxy-name').value.trim() || 'Unnamed Galaxy';
+            const g = {
+                id: newId('galaxy'),
+                name,
+                x: parseFloat(document.getElementById('galaxy-x').value) || 0,
+                y: parseFloat(document.getElementById('galaxy-y').value) || 0,
+                z: parseFloat(document.getElementById('galaxy-z').value) || 0,
+            };
+            galaxies.push(g);
+
+            // Auto-add a star
+            bodies.push({
+                id: newId('star'), name: name + ' Star', type: 'star',
+                color: '#FDB813', radius: 4, orbit: 0, speed: 0,
+                ring: false, parent: null, galaxy: g.id
+            });
+
+            saveState();
+            buildScene();
+            addGalaxyModal.classList.remove('open');
+        };
+
+        // =================== ADD BODY MODAL ===================
+        const addModal = document.getElementById('add-modal');
+
+        document.getElementById('add-body-btn').onclick = () => {
+            // Populate galaxy dropdown
+            const gs = document.getElementById('new-galaxy');
+            gs.innerHTML = galaxies.map(g => `<option value="${g.id}">${g.name}</option>`).join('');
+
+            updateParentOptions();
+            document.getElementById('new-name').value = '';
+            document.getElementById('new-type').value = 'planet';
+            document.getElementById('new-color').value = '#' + Math.floor(Math.random()*0xffffff).toString(16).padStart(6,'0');
+            updateNewParentVis();
+            addModal.classList.add('open');
+            document.getElementById('new-name').focus();
+        };
+
+        function updateParentOptions() {
+            const galaxyId = document.getElementById('new-galaxy').value;
+            const ps = document.getElementById('new-parent');
+            ps.innerHTML = bodies.filter(b => b.galaxy === galaxyId && !b.parent)
+                .map(b => `<option value="${b.id}">${b.name}</option>`).join('');
+        }
+
+        function updateNewParentVis() {
+            const type = document.getElementById('new-type').value;
+            document.getElementById('new-parent-field').style.display = ['moon','station'].includes(type) ? 'block' : 'none';
+            if (type === 'black-hole') document.getElementById('new-color').value = '#000000';
+        }
+
+        document.getElementById('new-type').addEventListener('change', updateNewParentVis);
+        document.getElementById('new-galaxy').addEventListener('change', updateParentOptions);
+
+        document.getElementById('cancel-add').onclick = () => addModal.classList.remove('open');
+        addModal.addEventListener('click', e => { if (e.target === addModal) addModal.classList.remove('open'); });
+
+        document.getElementById('confirm-add').onclick = () => {
+            const name = document.getElementById('new-name').value.trim() || 'Unnamed';
+            const type = document.getElementById('new-type').value;
+            const color = document.getElementById('new-color').value;
+            const galaxyId = document.getElementById('new-galaxy').value;
+            const needsParent = ['moon','station'].includes(type);
+            const parentId = needsParent ? document.getElementById('new-parent').value : null;
+            const defaults = getTypeDefaults(type);
+
+            bodies.push({
+                id: newId('body'), name, type, color,
+                radius: defaults.radius,
+                orbit: (type === 'star' || type === 'black-hole') ? 0 : getNextOrbit(parentId, galaxyId),
+                speed: defaults.speed,
+                ring: false,
+                parent: parentId,
+                galaxy: galaxyId,
+            });
+
+            saveState();
+            buildScene();
+            addModal.classList.remove('open');
+            openPanel(bodies[bodies.length-1].id);
+        };
+
+        // =================== GALAXY PANEL ===================
+        let currentGalaxyId = null;
+
+        function openGalaxyPanel(galaxyId) {
+            currentGalaxyId = galaxyId;
+            currentBodyId = null;
+            const g = galaxies.find(x => x.id === galaxyId);
+            if (!g) return;
+
+            document.getElementById('panel-icon').style.background = 'rgba(255,255,255,0.2)';
+            document.getElementById('panel-title').textContent = g.name;
+
+            const content = document.getElementById('panel-content');
+            content.innerHTML = `
+                <div class="section">
+                    <div class="section-title">Galaxy Properties</div>
+                    <div class="field" style="margin-bottom:8px">
+                        <label>Name</label>
+                        <input type="text" id="gal-name" value="${g.name}">
+                    </div>
+                    <div class="field-row">
+                        <div class="field"><label>X Position</label><input type="number" id="gal-x" value="${g.x||0}" step="10"></div>
+                        <div class="field"><label>Y Position</label><input type="number" id="gal-y" value="${g.y||0}" step="10"></div>
+                        <div class="field"><label>Z Position</label><input type="number" id="gal-z" value="${g.z||0}" step="10"></div>
+                    </div>
+                </div>
+                <div class="section">
+                    <div class="section-title">Bodies: ${bodies.filter(b=>b.galaxy===galaxyId).length}</div>
+                </div>
+            `;
+
+            ['gal-name','gal-x','gal-y','gal-z'].forEach(id => {
+                document.getElementById(id).addEventListener('input', () => {
+                    g.name = document.getElementById('gal-name').value;
+                    g.x = parseFloat(document.getElementById('gal-x').value) || 0;
+                    g.y = parseFloat(document.getElementById('gal-y').value) || 0;
+                    g.z = parseFloat(document.getElementById('gal-z').value) || 0;
+                    document.getElementById('panel-title').textContent = g.name;
+                    saveState();
+                    buildScene();
+                });
+            });
+
+            document.getElementById('detail-panel').classList.add('open');
+        }
+
+        // =================== BODY PANEL ===================
+        const detailPanel = document.getElementById('detail-panel');
+        let currentBodyId = null;
+
+        function openPanel(bodyId) {
+            currentBodyId = bodyId;
+            currentGalaxyId = null;
+            const body = bodies.find(b => b.id === bodyId);
+            if (!body) return;
+            const data = bodyData[bodyId] || {};
+
+            const isBH = body.type === 'black-hole';
+            document.getElementById('panel-icon').style.background = isBH
+                ? 'radial-gradient(circle,#000 50%,#ff6600 100%)' : body.color;
+            document.getElementById('panel-title').textContent = body.name;
+
+            const parentOptions = bodies
+                .filter(b => !b.parent && b.id !== bodyId && b.galaxy === body.galaxy)
+                .map(b => `<option value="${b.id}" ${body.parent===b.id?'selected':''}>${b.name}</option>`).join('');
+
+            const galaxyOptions = galaxies.map(g =>
+                `<option value="${g.id}" ${body.galaxy===g.id?'selected':''}>${g.name}</option>`).join('');
+
+            const content = document.getElementById('panel-content');
+            content.innerHTML = `
+                <div class="section">
+                    <div class="section-title">Properties</div>
+                    <div class="field-row">
+                        <div class="field"><label>Name</label><input type="text" id="prop-name" value="${body.name}"></div>
+                        <div class="field"><label>Type</label>
+                            <select id="prop-type">
+                                <option value="star" ${body.type==='star'?'selected':''}>Star</option>
+                                <option value="planet" ${body.type==='planet'?'selected':''}>Planet</option>
+                                <option value="moon" ${body.type==='moon'?'selected':''}>Moon</option>
+                                <option value="dwarf-planet" ${body.type==='dwarf-planet'?'selected':''}>Dwarf Planet</option>
+                                <option value="asteroid" ${body.type==='asteroid'?'selected':''}>Asteroid</option>
+                                <option value="comet" ${body.type==='comet'?'selected':''}>Comet</option>
+                                <option value="black-hole" ${body.type==='black-hole'?'selected':''}>Black Hole</option>
+                                <option value="station" ${body.type==='station'?'selected':''}>Space Station</option>
+                                <option value="other" ${body.type==='other'?'selected':''}>Other</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-row">
+                        <div class="field"><label>Color</label><input type="color" id="prop-color" value="${body.color}"></div>
+                        <div class="field"><label>Galaxy</label><select id="prop-galaxy">${galaxyOptions}</select></div>
+                    </div>
+                    <div class="field">
+                        <label>Orbits around</label>
+                        <select id="prop-parent">
+                            <option value="" ${!body.parent?'selected':''}>Nothing (center)</option>
+                            ${parentOptions}
+                        </select>
+                    </div>
+                    <div class="field"><label>Size: <span class="range-value" id="size-val">${body.radius}</span></label>
+                        <input type="range" id="prop-radius" min="0.1" max="10" step="0.1" value="${body.radius}"></div>
+                    <div class="field"><label>Orbit Distance: <span class="range-value" id="orbit-val">${body.orbit}</span></label>
+                        <input type="range" id="prop-orbit" min="0" max="100" step="0.5" value="${body.orbit}"></div>
+                    <div class="field"><label>Orbit Speed: <span class="range-value" id="speed-val-p">${body.speed}</span></label>
+                        <input type="range" id="prop-speed" min="0" max="15" step="0.1" value="${body.speed}"></div>
+                    <div class="checkbox-row">
+                        <input type="checkbox" id="prop-ring" ${body.ring?'checked':''}>
+                        <label for="prop-ring">Has rings</label>
+                    </div>
+                </div>
+
+                <div class="section">
+                    <div class="section-title">Custom Facts</div>
+                    <div class="stats-row">
+                        <div class="stat-card"><div class="stat-label">Fact 1 Name</div><input type="text" id="f1l" placeholder="e.g. Diameter" value="${data.f1l||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 1 Value</div><input type="text" id="f1v" placeholder="e.g. 12,742 km" value="${data.f1v||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 2 Name</div><input type="text" id="f2l" value="${data.f2l||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 2 Value</div><input type="text" id="f2v" value="${data.f2v||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 3 Name</div><input type="text" id="f3l" value="${data.f3l||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 3 Value</div><input type="text" id="f3v" value="${data.f3v||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 4 Name</div><input type="text" id="f4l" value="${data.f4l||''}"></div>
+                        <div class="stat-card"><div class="stat-label">Fact 4 Value</div><input type="text" id="f4v" value="${data.f4v||''}"></div>
+                    </div>
+                </div>
+
+                <div class="section"><div class="section-title">Description</div>
+                    <textarea id="body-desc" placeholder="Describe this world...">${data.description||''}</textarea></div>
+                <div class="section"><div class="section-title">Lore &amp; Notes</div>
+                    <textarea id="body-notes" placeholder="History, factions, magic, creatures...">${data.notes||''}</textarea></div>
+
+                <div class="section"><div class="section-title">Images</div>
+                    <div class="media-grid" id="image-grid"></div>
+                    <button class="add-media-btn" id="add-img-btn">+ Add Image</button>
+                    <input type="file" id="img-input" accept="image/*" multiple></div>
+                <div class="section"><div class="section-title">Videos</div>
+                    <div class="media-grid" id="video-grid"></div>
+                    <button class="add-media-btn" id="add-vid-btn">+ Add Video File</button>
+                    <input type="file" id="vid-input" accept="video/*" multiple>
+                    <div class="url-input-row">
+                        <input type="text" id="vid-url" placeholder="YouTube or video URL...">
+                        <button id="add-vid-url">Add</button>
+                    </div>
+                </div>
+            `;
+
+            renderMedia(bodyId);
+
+            // Live property updates
+            const els = {};
+            ['prop-name','prop-type','prop-color','prop-radius','prop-orbit','prop-speed','prop-ring','prop-parent','prop-galaxy'].forEach(id => {
+                els[id] = document.getElementById(id);
+            });
+
+            function updateBody() {
+                body.name = els['prop-name'].value;
+                body.type = els['prop-type'].value;
+                body.color = els['prop-color'].value;
+                body.radius = parseFloat(els['prop-radius'].value);
+                body.orbit = parseFloat(els['prop-orbit'].value);
+                body.speed = parseFloat(els['prop-speed'].value);
+                body.ring = els['prop-ring'].checked;
+                body.parent = els['prop-parent'].value || null;
+                body.galaxy = els['prop-galaxy'].value;
+
+                document.getElementById('size-val').textContent = body.radius;
+                document.getElementById('orbit-val').textContent = body.orbit;
+                document.getElementById('speed-val-p').textContent = body.speed;
+                document.getElementById('panel-title').textContent = body.name;
+
+                const isBH2 = body.type === 'black-hole';
+                document.getElementById('panel-icon').style.background = isBH2
+                    ? 'radial-gradient(circle,#000 50%,#ff6600 100%)' : body.color;
+
+                saveState();
+                buildScene();
+            }
+
+            Object.values(els).forEach(el => {
+                el.addEventListener('input', updateBody);
+                el.addEventListener('change', updateBody);
+            });
+
+            // Text data auto-save
+            const textIds = ['f1l','f1v','f2l','f2v','f3l','f3v','f4l','f4v','body-desc','body-notes'];
+            textIds.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.addEventListener('input', () => {
+                    if (!bodyData[bodyId]) bodyData[bodyId] = {};
+                    const d = bodyData[bodyId];
+                    textIds.slice(0,8).forEach(fid => d[fid] = document.getElementById(fid)?.value || '');
+                    d.description = document.getElementById('body-desc')?.value || '';
+                    d.notes = document.getElementById('body-notes')?.value || '';
+                    saveState();
+                });
+            });
+
+            // Media
+            document.getElementById('add-img-btn').onclick = () => document.getElementById('img-input').click();
+            document.getElementById('img-input').onchange = e => handleUpload(e, 'images', bodyId);
+            document.getElementById('add-vid-btn').onclick = () => document.getElementById('vid-input').click();
+            document.getElementById('vid-input').onchange = e => handleUpload(e, 'videos', bodyId);
+            document.getElementById('add-vid-url').onclick = () => {
+                const url = document.getElementById('vid-url').value.trim();
+                if (url) {
+                    if (!bodyData[bodyId]) bodyData[bodyId] = {};
+                    if (!bodyData[bodyId].videoUrls) bodyData[bodyId].videoUrls = [];
+                    bodyData[bodyId].videoUrls.push(url);
+                    saveState();
+                    document.getElementById('vid-url').value = '';
+                    renderMedia(bodyId);
+                }
+            };
+
+            detailPanel.classList.add('open');
+        }
+
+        // Delete
+        document.getElementById('delete-body-btn').onclick = () => {
+            if (currentGalaxyId) {
+                const g = galaxies.find(x => x.id === currentGalaxyId);
+                if (!g) return;
+                if (!confirm(`Delete galaxy "${g.name}" and ALL its bodies?`)) return;
+                bodies = bodies.filter(b => b.galaxy !== currentGalaxyId);
+                galaxies = galaxies.filter(x => x.id !== currentGalaxyId);
+                currentGalaxyId = null;
+                detailPanel.classList.remove('open');
+                saveState();
+                buildScene();
+                return;
+            }
+            if (!currentBodyId) return;
+            const body = bodies.find(b => b.id === currentBodyId);
+            if (!body) return;
+            if (!confirm(`Delete "${body.name}"? Its moons/stations will also be removed.`)) return;
+            bodies = bodies.filter(b => b.id !== currentBodyId && b.parent !== currentBodyId);
+            delete bodyData[currentBodyId];
+            currentBodyId = null;
+            detailPanel.classList.remove('open');
+            saveState();
+            buildScene();
+        };
+
+        document.getElementById('close-panel').onclick = () => {
+            detailPanel.classList.remove('open');
+            currentBodyId = null;
+            currentGalaxyId = null;
+        };
+
+        // =================== MEDIA ===================
+        function handleUpload(e, type, bodyId) {
+            const files = e.target.files;
+            if (!files.length) return;
+            if (!bodyData[bodyId]) bodyData[bodyId] = {};
+            if (!bodyData[bodyId][type]) bodyData[bodyId][type] = [];
+            Array.from(files).forEach(file => {
+                const reader = new FileReader();
+                reader.onload = ev => {
+                    bodyData[bodyId][type].push({ data: ev.target.result, name: file.name });
+                    saveState();
+                    renderMedia(bodyId);
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function renderMedia(bodyId) {
+            const data = bodyData[bodyId] || {};
+            const ig = document.getElementById('image-grid');
+            if (ig) {
+                ig.innerHTML = '';
+                (data.images||[]).forEach((img,i) => {
+                    const d = document.createElement('div'); d.className = 'media-item';
+                    d.innerHTML = `<img src="${img.data}" alt="${img.name}"><button class="remove-media" data-t="images" data-i="${i}">&times;</button>`;
+                    ig.appendChild(d);
+                });
+            }
+            const vg = document.getElementById('video-grid');
+            if (vg) {
+                vg.innerHTML = '';
+                (data.videos||[]).forEach((v,i) => {
+                    const d = document.createElement('div'); d.className = 'media-item';
+                    d.innerHTML = `<video src="${v.data}" controls></video><button class="remove-media" data-t="videos" data-i="${i}">&times;</button>`;
+                    vg.appendChild(d);
+                });
+                (data.videoUrls||[]).forEach((url,i) => {
+                    const d = document.createElement('div'); d.className = 'media-item';
+                    const yt = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/)([\w-]+)/);
+                    d.innerHTML = yt
+                        ? `<iframe src="https://www.youtube.com/embed/${yt[1]}" frameborder="0" allowfullscreen></iframe>`
+                        : `<video src="${url}" controls></video>`;
+                    d.innerHTML += `<button class="remove-media" data-t="videoUrls" data-i="${i}">&times;</button>`;
+                    vg.appendChild(d);
+                });
+            }
+            document.querySelectorAll('.remove-media').forEach(btn => {
+                btn.onclick = () => {
+                    const t = btn.dataset.t, idx = parseInt(btn.dataset.i);
+                    if (bodyData[bodyId]?.[t]) { bodyData[bodyId][t].splice(idx,1); saveState(); renderMedia(bodyId); }
+                };
+            });
+        }
+
+        // =================== RAYCASTER ===================
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+        const tooltip = document.getElementById('tooltip');
+
+        renderer.domElement.addEventListener('click', e => {
+            mouse.x = (e.clientX / innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(Object.values(meshes));
+            if (hits.length && hits[0].object.userData.id) openPanel(hits[0].object.userData.id);
+        });
+
+        renderer.domElement.addEventListener('mousemove', e => {
+            mouse.x = (e.clientX / innerWidth) * 2 - 1;
+            mouse.y = -(e.clientY / innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(Object.values(meshes));
+            if (hits.length && hits[0].object.userData.id) {
+                tooltip.style.opacity = '1';
+                tooltip.style.left = (e.clientX + 12) + 'px';
+                tooltip.style.top = (e.clientY - 8) + 'px';
+                tooltip.textContent = hits[0].object.userData.name;
+                renderer.domElement.style.cursor = 'pointer';
+            } else {
+                tooltip.style.opacity = '0';
+                renderer.domElement.style.cursor = 'grab';
+            }
+        });
+
+        // =================== SPEED ===================
+        let orbitSpeed = 1;
+        document.getElementById('speed-slider').addEventListener('input', e => {
+            orbitSpeed = parseFloat(e.target.value);
+            document.getElementById('speed-value').textContent = orbitSpeed + 'x';
+        });
+
+        // =================== ANIMATION ===================
+        const clock = new THREE.Clock();
+        let labelFrame = 0;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+
+            bodies.forEach(body => {
+                if (body.speed > 0 && orbitGroups[body.id])
+                    orbitGroups[body.id].rotation.y += body.speed * orbitSpeed * dt * 0.3;
+                if (meshes[body.id])
+                    meshes[body.id].rotation.y += dt * (body.type === 'black-hole' ? 0.8 : 0.3);
+            });
+
+            ctrl.update();
+            renderer.render(scene, camera);
+
+            // Update labels every 2 frames for perf
+            if (++labelFrame % 2 === 0) updateLabels();
+        }
+
+        // =================== EXPORT / IMPORT ===================
+        document.getElementById('export-btn').onclick = () => {
+            const state = { systemName: document.getElementById('system-name').value, galaxies, bodies, bodyData };
+            const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+            const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+            a.download = (state.systemName || 'star-map') + '.json'; a.click();
+        };
+
+        document.getElementById('import-btn').onclick = () => document.getElementById('import-file').click();
+        document.getElementById('import-file').onchange = e => {
+            const file = e.target.files[0]; if (!file) return;
+            const reader = new FileReader();
+            reader.onload = ev => {
+                try {
+                    const state = JSON.parse(ev.target.result);
+                    if (state.bodies) {
+                        galaxies = state.galaxies || [{ id: 'galaxy-1', name: 'Main Galaxy', x: 0, y: 0, z: 0 }];
+                        bodies = state.bodies;
+                        bodyData = state.bodyData || {};
+                        document.getElementById('system-name').value = state.systemName || 'Imported';
+                        saveState(); buildScene();
+                        detailPanel.classList.remove('open');
+                    }
+                } catch { alert('Invalid file'); }
+            };
+            reader.readAsText(file);
+        };
+
+        // =================== RESIZE ===================
+        addEventListener('resize', () => {
+            camera.aspect = innerWidth / innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(innerWidth, innerHeight);
+        });
+
+        // =================== INIT ===================
+        buildScene();
+        animate();
+    })();
+    </script>
+</body>
+</html>
